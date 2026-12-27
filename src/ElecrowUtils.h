@@ -9,4 +9,7 @@
 #include "elecrow/Net.h"
 #include "elecrow/WifiIcon.h"
 #include "elecrow/WifiSetup.h"
+#include "elecrow/Pairing.h"
+#include "elecrow/FirmwareUpdate.h"
+#include "elecrow/UpdateScreen.h"
 #include "elecrow/Menu.h"

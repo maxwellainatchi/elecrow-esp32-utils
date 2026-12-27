@@ -1,9 +1,12 @@
-// The smallest useful sketch: a screen with the time, a menu, and Wi-Fi setup from a phone.
+// The smallest useful sketch: a screen with the time, a menu, Wi-Fi setup from a phone and wireless updates.
+// Compile it with PartitionScheme=min_spiffs, which has room for a second copy of the firmware.
 #include <ElecrowUtils.h>
 #include <ElecrowFonts.h>
 #include <time.h>
 
 const char PROJECT[] = "Starter";
+const char MARK[] = "#starter-firmware";      // change it with the name: updates from other projects are refused
+const char BUILT[] = __DATE__ ", " __TIME__;
 const Theme theme(INTER_26, INTER_21, INTER_16);
 Menu menu(theme);
 int  drawnMinute = -1;
@@ -27,12 +30,17 @@ void setup() {
   Serial.begin(115200);
   menu.add("Choose Wi-Fi network", [] { wifiSetup(theme, PROJECT); return MENU_CLOSE; }, [] { return net.ssid(); });
   menu.addNetworkInfo();
+  menu.add("Update firmware", [] {
+    updateFirmware(theme, {PROJECT, MARK, BUILT, "Run send_update.sh, or scan to send a file."});
+    return MENU_CLOSE;
+  });
 
   panel.cleanEvery = 30;
   panel.begin();
   keys.begin();
   net.begin();                  // or net.begin(WIFI_SSID, WIFI_PASSWORD) to start with a network
-  net.connect();
+  if (net.ssid().length() == 0) wifiSetup(theme, PROJECT);
+  else net.connect();
   net.watchInternet();
   configTzTime("EST5EDT,M3.2.0,M11.1.0", "pool.ntp.org");
   drawScreen();
@@ -40,6 +48,8 @@ void setup() {
 }
 
 void loop() {
+  if (net.connected()) FirmwareUpdate::confirm();   // this build works. Without this, an update is undone.
+
   if (keys.next() == KEY_MENU) {
     menu.open();
     drawScreen();

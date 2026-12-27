@@ -11,15 +11,14 @@ Shared code for projects on the Elecrow CrowPanel 5.79" e-paper display (ESP32-S
 | `panel` | The e-paper panel: `clear()`, draw, then `show()`. A partial refresh changes only what differs, without flashing |
 | Drawing | `drawText`, `centerText`, `rightText`, `fitText`, `line`, `box` and so on, in the colour `ink` |
 | `keys` | MENU, EXIT and the dial. Presses wait in a queue while the sketch is busy |
+| `updateFirmware()` | Installs a new build over Wi-Fi: shows an address, a one-time code and a QR code |
 | `Menu` | An on-screen menu with actions, on/off switches and pages. More than five rows scroll |
 | `net` | Joins the saved Wi-Fi network, and checks in the background that there's internet |
-| `wifiSetup()` | Picks the home network from a phone: a QR code on the panel, then a page on the phone |
+| `wifiSetup()` | Picks the home network from a phone: a QR code on the panel, then a page on the phone. The page can take one more value, such as an API key |
 | `drawWifiIcon()` | The Wi-Fi symbol in the top right corner, with an X when there's no internet |
 | `Theme` | The three fonts and the header that the library's own screens use, so they match the project |
 
 Each header in `src/elecrow/` explains its part. `examples/Starter` is a complete small sketch to copy for a new project.
-
-Wireless firmware updates aren't here yet. They're being written in gold-price-display first.
 
 ## Using it in a project
 
@@ -34,9 +33,20 @@ To move a project to a newer version, run `git submodule update --remote` in it,
 
 It needs ESP32 board support 2.0.17, which ELECROW's display code is written for. 3.x is untested.
 
+## Wireless updates
+
+1. Compile with `PartitionScheme=min_spiffs`, which has two slots of 1.9 MB. A board that had another scheme needs one USB flash to change it.
+2. Add a menu row that calls `updateFirmware()`, with a mark that only this project's builds contain.
+3. Call `FirmwareUpdate::confirm()` from `loop()` once the build has shown that it works, for example by joining Wi-Fi. **Without it, every update is undone at the next restart.**
+4. Open the update screen and run `bash extras/send_update.sh path/to/project.ino.bin` on a computer on the same network. A phone can send the file too, through the QR code.
+
+A new build goes into the spare slot, so a lost connection, a damaged file or another project's file leaves the current one in place. If a new build crashes or never gets to `confirm()`, the next restart goes back to the old one.
+
+Updates cross the home network unencrypted, and a build contains whatever is in `secrets.h`. Don't share or publish build files.
+
 ## Things to know
 
-- `menu.open()` and `wifiSetup()` take over until they're done, and leave the panel white. Draw the normal screen after them.
+- `menu.open()`, `wifiSetup()` and `updateFirmware()` take over until they're done, and leave the panel white. Draw the normal screen after them.
 - Drawing without `panel.clear()` first adds to the picture already on the panel.
 - Partial refreshes leave faint ghosts. Set `panel.cleanEvery` to do a full redraw after that many.
 - The chosen network is stored under the name `wifi` in the board's settings, so don't use that name for a project's own settings.
