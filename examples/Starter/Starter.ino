@@ -5,10 +5,9 @@
 #include <time.h>
 
 const char PROJECT[] = "Starter";
-const char MARK[] = "#starter-firmware";      // change it with the name: updates from other projects are refused
-const char BUILT[] = __DATE__ ", " __TIME__;
 const Theme theme(INTER_26, INTER_21, INTER_16);
 Menu menu(theme);
+UpdateInfo updates;
 int  drawnMinute = -1;
 
 void drawScreen() {
@@ -28,10 +27,15 @@ void drawScreen() {
 
 void setup() {
   Serial.begin(115200);
+  updates.name = PROJECT;
+  updates.mark = "#starter-firmware";       // change it with the name: builds of other projects are refused
+  updates.built = __DATE__ ", " __TIME__;
+  updates.hint = "Run send_update.sh, or scan to send a file.";
+
   menu.add("Choose Wi-Fi network", [] { wifiSetup(theme, PROJECT); return MENU_CLOSE; }, [] { return net.ssid(); });
   menu.addNetworkInfo();
   menu.add("Update firmware", [] {
-    updateFirmware(theme, {PROJECT, MARK, BUILT, "Run send_update.sh, or scan to send a file."});
+    updateFirmware(theme, updates);
     return MENU_CLOSE;
   });
 
@@ -48,10 +52,12 @@ void setup() {
 }
 
 void loop() {
-  if (net.connected()) FirmwareUpdate::confirm();   // this build works. Without this, an update is undone.
-
+  bool redraw = updateLoop(theme, updates);   // without this, an update is undone at the next restart
   if (keys.next() == KEY_MENU) {
     menu.open();
+    redraw = true;
+  }
+  if (redraw) {
     drawScreen();
     panel.show();
   }

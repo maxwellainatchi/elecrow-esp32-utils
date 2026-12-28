@@ -36,6 +36,7 @@ class FirmwareUpdate {
   std::function<void()> onReceiving;                    // called when a build with the right code starts to arrive
 
   static void confirm();      // keep the running build
+  static bool unconfirmed();  // true if the running build is new and confirm() hasn't been called yet
   static bool rolledBack();   // true if the last update didn't work and the device went back to this build
 
  private:

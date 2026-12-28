@@ -5,7 +5,8 @@
 FILE=$1
 [ -f "$FILE" ] || { echo "FAIL: no firmware file at $FILE"; exit 1; }
 echo
-echo "On the display, press MENU and choose \"Update firmware\". Then type what it shows."
+echo "On the display, press MENU and choose \"Update firmware\". If it shows no address and code, turn the dial down."
+echo "Then type what it shows."
 read -r -p "Address: " ADDR
 read -r -p "Code: " CODE
 ADDR=$(printf %s "$ADDR" | tr -cd '0-9.')

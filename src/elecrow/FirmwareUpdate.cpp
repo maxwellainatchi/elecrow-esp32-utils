@@ -125,9 +125,12 @@ void FirmwareUpdate::confirm() {
   static bool checked = false;
   if (checked) return;
   checked = true;
+  if (unconfirmed() && esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) Serial.println("[update] new build confirmed");
+}
+
+bool FirmwareUpdate::unconfirmed() {
   esp_ota_img_states_t state;
-  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) != ESP_OK || state != ESP_OTA_IMG_PENDING_VERIFY) return;
-  if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) Serial.println("[update] new build confirmed");
+  return esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
 bool FirmwareUpdate::rolledBack() { return esp_ota_get_last_invalid_partition() != nullptr; }

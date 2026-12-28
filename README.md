@@ -11,7 +11,8 @@ Shared code for projects on the Elecrow CrowPanel 5.79" e-paper display (ESP32-S
 | `panel` | The e-paper panel: `clear()`, draw, then `show()`. A partial refresh changes only what differs, without flashing |
 | Drawing | `drawText`, `centerText`, `rightText`, `fitText`, `line`, `box` and so on, in the colour `ink` |
 | `keys` | MENU, EXIT and the dial. Presses wait in a queue while the sketch is busy |
-| `updateFirmware()` | Installs a new build over Wi-Fi: shows an address, a one-time code and a QR code |
+| `updateFirmware()` | Installs a new build over Wi-Fi, sent from a computer or phone, or fetched from a server |
+| `updateLoop()` | Keeps a new build that works, undoes one that doesn't, and installs new versions from the server by itself |
 | `Menu` | An on-screen menu with actions, on/off switches and pages. More than five rows scroll |
 | `net` | Joins the saved Wi-Fi network, and checks in the background that there's internet |
 | `wifiSetup()` | Picks the home network from a phone: a QR code on the panel, then a page on the phone. The page can take one more value, such as an API key |
@@ -36,20 +37,29 @@ It needs ESP32 board support 2.0.17, which ELECROW's display code is written for
 ## Wireless updates
 
 1. Compile with `PartitionScheme=min_spiffs`, which has two slots of 1.9 MB. A board that had another scheme needs one USB flash to change it.
-2. Add a menu row that calls `updateFirmware()`, with a mark that only this project's builds contain.
-3. Call `FirmwareUpdate::confirm()` from `loop()` once the build has shown that it works, for example by joining Wi-Fi. **Without it, every update is undone at the next restart.**
+2. Fill in an `UpdateInfo`, with a mark that only this project's builds contain, and add a menu row that calls `updateFirmware()`.
+3. Call `updateLoop()` from `loop()`. It keeps a new build once the board has joined Wi-Fi. **Without it, every update is undone at the next restart.**
 4. Open the update screen and run `bash extras/send_update.sh path/to/project.ino.bin` on a computer on the same network. A phone can send the file too, through the QR code.
 
-A new build goes into the spare slot, so a lost connection, a damaged file or another project's file leaves the current one in place. If a new build crashes or never gets to `confirm()`, the next restart goes back to the old one.
+A new build goes into the spare slot, so a lost connection, a damaged file or another project's file leaves the current one in place. If a new build crashes or can't join Wi-Fi within 10 minutes, the board goes back to the old one.
 
-Updates cross the home network unencrypted, and a build contains whatever is in `secrets.h`. Don't share or publish build files.
+Sent files cross the home network unencrypted, and a build contains whatever is in `secrets.h`. Don't share or publish build files made with a filled-in one.
+
+### From a server
+
+With a server address, a product name and a public key in `UpdateInfo`, the board also checks for a newer version every 12 hours and installs it without asking. "Update firmware" does the same at once.
+
+- The board installs only a build that is signed with the matching private key, is for that product and is newer than its own. It doesn't trust the server or the connection.
+- Compile with `-DFIRMWARE_VERSION=<unix time>` and pass that as `version`. A build without a version never updates by itself.
+- Builds on the server must be made with an empty `secrets.h`, because anyone can download them.
+- The server is in subway-display (`server/src/firmware.ts`). gold-price-display has the scripts that make the key, and that sign and upload a build.
 
 ## Things to know
 
 - `menu.open()`, `wifiSetup()` and `updateFirmware()` take over until they're done, and leave the panel white. Draw the normal screen after them.
 - Drawing without `panel.clear()` first adds to the picture already on the panel.
 - Partial refreshes leave faint ghosts. Set `panel.cleanEvery` to do a full redraw after that many.
-- The chosen network is stored under the name `wifi` in the board's settings, so don't use that name for a project's own settings.
+- The chosen network is stored under the name `wifi` in the board's settings, so don't use that name for a project's own settings. The same goes for `update`, which holds the version last installed from the server.
 - Only one Elecrow board is supported. Its pins are in `src/elecrow/Board.h` and `src/elecrow/epd/`.
 
 ## Fonts
