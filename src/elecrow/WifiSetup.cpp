@@ -2,12 +2,12 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
-#include <qrcode.h>
 #include <algorithm>
 #include <vector>
 #include "Board.h"
 #include "Keys.h"
 #include "Net.h"
+#include "Pairing.h"
 #include "Panel.h"
 #include "setup_page.h"
 
@@ -19,6 +19,8 @@ enum SetupState : uint8_t { SETUP_CHOOSING, SETUP_JOINING, SETUP_JOINED };
 
 struct WifiSetup {
   String name;                    // of the project
+  const SetupField *extra = nullptr;   // the sketch's own box on the page, if any
+  String extraValue;              // what was typed in it ("" if nothing)
   SetupState state = SETUP_CHOOSING;
   String apPass;                  // new for every setup, shown only on the panel
   std::vector<String> names;      // networks found, strongest first
@@ -43,20 +45,6 @@ static String htmlEscape(const String &s) {
   return o;
 }
 
-static String randomPassword() {
-  const char set[] = "abcdefghjkmnpqrstuvwxyz";   // no digits, or letters that look alike on the panel
-  String s;
-  for (int i = 0; i < 10; i++) s += set[esp_random() % (sizeof set - 1)];
-  return s;
-}
-
-static void drawQrModules(esp_qrcode_handle_t qr) {
-  const int cell = 7, n = esp_qrcode_get_size(qr), left = 48, top = (SCREEN_H - n * cell) / 2;
-  for (int y = 0; y < n * cell; y++)
-    for (int x = 0; x < n * cell; x++)
-      if (esp_qrcode_get_module(qr, x / cell, y / cell)) px(left + x, top + y);
-}
-
 // The text of a Wi-Fi QR code, in which these characters need a backslash.
 static String qrText(const WifiSetup &s) {
   String name;
@@ -76,12 +64,8 @@ static void drawSetup(const Theme &theme, const WifiSetup &s) {
     return;
   }
 
-  esp_qrcode_config_t cfg = ESP_QRCODE_CONFIG_DEFAULT();
-  cfg.display_func = drawQrModules;
-  cfg.max_qrcode_version = 4;       // up to 33 modules a side, which fits the panel's height
-  esp_qrcode_generate(&cfg, qrText(s).c_str());
-
-  const int x = 300, w = SCREEN_W - x - 16;
+  drawQrCode(qrText(s));
+  const int x = QR_RIGHT, w = SCREEN_W - x - 16;
   drawText(theme.title, x, 48, "WI-FI SETUP", theme.titleTrack);
   if (s.error.length()) {
     drawText(theme.body, x, 90, fitText(theme.body, s.error, w));
@@ -161,8 +145,13 @@ static String setupPage(const WifiSetup &s) {
          "<input class=\"t\" id=\"p\" name=\"pass\" type=\"password\" maxlength=\"64\" autocomplete=\"off\" "
          "autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\">"
          "<label class=\"s\"><input type=\"checkbox\" onchange=\"document.getElementById('p').type="
-         "this.checked?'text':'password'\">Show password</label>"
-         "<button>Connect</button></form><p style=\"margin-top:20px\"><a href=\"/scan\">Search again</a></p>";
+         "this.checked?'text':'password'\">Show password</label>";
+    if (s.extra)
+      h += "<label for=\"k\">" + htmlEscape(s.extra->label) + "</label>"
+           "<input class=\"t\" id=\"k\" name=\"extra\" type=\"" + (s.extra->secret ? "password" : "text") + "\" maxlength=\"128\" "
+           "autocomplete=\"off\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\">"
+           "<p>" + htmlEscape(s.extraValue.length() || s.extra->hasValue ? s.extra->helpSet : s.extra->help) + "</p>";
+    h += "<button>Connect</button></form><p style=\"margin-top:20px\"><a href=\"/scan\">Search again</a></p>";
   }
   return h + FOOT;
 }
@@ -179,6 +168,13 @@ static String readChoice(WebServer &server, WifiSetup &s) {
     if (i < s.names.size()) { s.ssid = s.names[i]; open = s.open[i]; listed = true; }
   }
   s.pass = open ? String("") : server.arg("pass");
+  if (s.extra) {
+    String value = server.arg("extra");
+    value.trim();
+    String problem = value.length() && s.extra->check ? s.extra->check(value) : String("");
+    if (problem.length()) return problem;
+    if (value.length()) s.extraValue = value;   // kept if joining fails, so it needn't be typed again
+  }
   if (s.ssid.length() == 0) return "Choose a network first.";
   if (s.ssid.length() > 32) return "That network name is too long.";
   if (listed && !open && s.pass.length() == 0) return "Enter the password for " + s.ssid + ".";
@@ -186,10 +182,11 @@ static String readChoice(WebServer &server, WifiSetup &s) {
   return "";
 }
 
-bool wifiSetup(const Theme &theme, const String &name) {
+bool wifiSetup(const Theme &theme, const String &name, const SetupField *extra) {
   WifiSetup s;
   s.name = name;
-  s.apPass = randomPassword();
+  s.extra = extra;
+  s.apPass = randomCode();
   Serial.println("[setup] started");
   WiFi.setAutoReconnect(false);     // retries would keep pulling the radio off the phone's channel
   WiFi.mode(WIFI_AP_STA);
@@ -248,6 +245,7 @@ bool wifiSetup(const Theme &theme, const String &name) {
       drawSetup(theme, s);
     } else if (s.state == SETUP_JOINING && WiFi.status() == WL_CONNECTED) {
       net.save(s.ssid, s.pass);
+      if (s.extraValue.length()) extra->save(s.extraValue);
       s.state = SETUP_JOINED;
       s.joinAt = millis();
       Serial.println("[setup] joined and saved");
