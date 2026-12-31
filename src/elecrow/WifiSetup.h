@@ -15,7 +15,7 @@ struct SetupField {
 };
 
 // Opens the board's own network and shows a QR code to join it. A page on the phone then lists the networks
-// nearby and takes the password. The choice goes to net.save(), and the board joins it.
+// nearby and takes the password, which saved networks don't need again. The choice goes to net.save(), and the board joins it.
 //
 // Takes over until a network is joined, a button or the dial is pressed, or nobody has used the page for 10
 // minutes. Returns true if a network was joined. Otherwise the old one is being joined again. Either way the
