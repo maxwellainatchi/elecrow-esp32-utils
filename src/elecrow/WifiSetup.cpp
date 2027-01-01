@@ -82,14 +82,6 @@ static void drawSetup(const Theme &theme, const WifiSetup &s) {
   panel.show();
 }
 
-static void startScan(WifiSetup &s) {
-  s.scanning = false;
-  for (int i = 0; i < 10 && !s.scanning; i++) {   // refused while the radio is still leaving a network
-    if (i) delay(200);
-    s.scanning = WiFi.scanNetworks(true) == WIFI_SCAN_RUNNING;
-  }
-}
-
 // Collects the results of a finished scan: one entry per name, strongest first.
 static void pollScan(WifiSetup &s) {
   if (!s.scanning) return;
@@ -126,13 +118,15 @@ static String setupPage(const WifiSetup &s) {
     h += "<h1>Choose your Wi-Fi</h1><p>The display can only use 2.4 GHz networks.</p>";
     if (s.error.length()) h += "<p class=\"e\" role=\"alert\">" + htmlEscape(s.error + " " + s.hint) + "</p>";
     h += "<form method=\"post\" action=\"/join\"><fieldset>";
-    bool picked = false;
+    bool picked = false, saved = false;
     for (size_t i = 0; i < s.names.size(); i++) {
       bool sel = s.names[i] == s.ssid;
       picked |= sel;
+      bool known = !s.open[i] && net.savedPassword(s.names[i]);
+      saved |= known;
       String v = htmlEscape(s.names[i]);
       h += "<label class=\"n\"><input type=\"radio\" name=\"net\" value=\"" + String(i) + "\"" + (sel ? " checked" : "") +
-           " required>" + v + (s.open[i] ? "<small>No password</small>" : "") + "</label>";
+           " required>" + v + (s.open[i] ? "<small>No password</small>" : known ? "<small>Saved</small>" : "") + "</label>";
     }
     bool other = !picked && (s.ssid.length() || s.names.empty());
     h += String("<label class=\"n\"><input type=\"radio\" name=\"net\" value=\"other\"") + (other ? " checked" : "") +
@@ -146,6 +140,7 @@ static String setupPage(const WifiSetup &s) {
          "autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\">"
          "<label class=\"s\"><input type=\"checkbox\" onchange=\"document.getElementById('p').type="
          "this.checked?'text':'password'\">Show password</label>";
+    if (saved) h += "<p>The display knows the password of a saved network. Leave the box empty to use it.</p>";
     if (s.extra)
       h += "<label for=\"k\">" + htmlEscape(s.extra->label) + "</label>"
            "<input class=\"t\" id=\"k\" name=\"extra\" type=\"" + (s.extra->secret ? "password" : "text") + "\" maxlength=\"128\" "
@@ -158,16 +153,18 @@ static String setupPage(const WifiSetup &s) {
 
 // Reads the submitted form. Returns "" if it can be tried, or what's wrong with it.
 static String readChoice(WebServer &server, WifiSetup &s) {
-  String net = server.arg("net");
+  String choice = server.arg("net");
   bool open = false, listed = false;
   s.ssid = "";
-  if (net == "other") {
+  if (choice == "other") {
     s.ssid = server.arg("other");
-  } else if (net.length()) {
-    size_t i = net.toInt();
+  } else if (choice.length()) {
+    size_t i = choice.toInt();
     if (i < s.names.size()) { s.ssid = s.names[i]; open = s.open[i]; listed = true; }
   }
   s.pass = open ? String("") : server.arg("pass");
+  const String *saved = net.savedPassword(s.ssid);
+  if (!open && s.pass.length() == 0 && saved) s.pass = *saved;
   if (s.extra) {
     String value = server.arg("extra");
     value.trim();
@@ -209,7 +206,7 @@ bool wifiSetup(const Theme &theme, const String &name, const SetupField *extra) 
   });
   server.on("/scan", HTTP_GET, [&]() {
     s.lastUse = millis();
-    if (s.state == SETUP_CHOOSING && !s.scanning) startScan(s);
+    if (s.state == SETUP_CHOOSING && !s.scanning) s.scanning = startWifiScan();
     redirect();
   });
   server.on("/join", HTTP_POST, [&]() {
@@ -224,7 +221,7 @@ bool wifiSetup(const Theme &theme, const String &name, const SetupField *extra) 
   server.onNotFound(redirect);      // includes the addresses phones request to detect a sign-in page
   server.begin();
 
-  startScan(s);
+  s.scanning = startWifiScan();
   panel.clean();
   drawSetup(theme, s);
   keys.drop();
