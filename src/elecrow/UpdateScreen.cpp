@@ -9,9 +9,9 @@
 #include "Panel.h"
 
 #define UPDATE_TIMEOUT_MS (10UL * 60UL * 1000UL)  // stop waiting for an update after this long
-#define AUTO_FIRST_MS (5UL * 60UL * 1000UL)          // first automatic check this long after starting
-#define AUTO_MS       (12UL * 60UL * 60UL * 1000UL)  // then this often
-#define AUTO_RETRY_MS (60UL * 60UL * 1000UL)         // or this soon after one that failed
+#define AUTO_MS       (5UL * 60UL * 1000UL)          // automatic checks, the first one this long after starting
+#define AUTO_RETRY_MS (60UL * 60UL * 1000UL)         // after a build that couldn't be installed, since a try takes over the screen
+#define AUTO_IDLE_MS  (60UL * 1000UL)                // wait until nobody has used the buttons for this long
 #define CONFIRM_MS    (10UL * 60UL * 1000UL)         // a new build that hasn't joined Wi-Fi by then is undone
 
 static String versionText(const UpdateInfo &info, uint32_t version) {
@@ -144,7 +144,7 @@ void updateFirmware(const Theme &theme, const UpdateInfo &info) {
     else if (u.available())
       drawServerUpdate(theme, info, "A new version is ready", "New version: " + versionText(info, u.newest()), "Press the dial to install it.");
     else
-      drawServerUpdate(theme, info, "This is the newest version", info.version ? "The display also checks by itself every 12 hours." : "", "Press the dial to check again.");
+      drawServerUpdate(theme, info, "This is the newest version", info.version ? "The display also checks by itself every 5 minutes." : "", "Press the dial to check again.");
 
     keys.drop();                    // only presses made after seeing this screen count
     Key k = KEY_NONE;
@@ -164,10 +164,11 @@ void updateFirmware(const Theme &theme, const UpdateInfo &info) {
 // version, which was made by hand, and doesn't install the same version twice: if this isn't that version, it was
 // undone or replaced on purpose. The menu can still install it.
 static bool autoUpdate(const Theme &theme, const UpdateInfo &info) {
-  static uint32_t last = 0, wait = AUTO_FIRST_MS;
+  static uint32_t last = 0, wait = AUTO_MS;
   if (info.version == 0 || !hasServer(info) || millis() - last < wait) return false;
+  if (keys.idleMs() < AUTO_IDLE_MS) return false;
   last = millis();
-  wait = AUTO_RETRY_MS;
+  wait = AUTO_MS;
   if (!net.connected()) return false;
   ServerUpdate u(info.product, info.key, info.version);
   if (!u.check(info.server)) return false;
@@ -175,10 +176,12 @@ static bool autoUpdate(const Theme &theme, const UpdateInfo &info) {
   prefs.begin("update", false);
   uint32_t installed = prefs.getUInt("installed", 0);
   prefs.end();
-  if (!u.available() || u.newest() == installed) {
-    wait = AUTO_MS;
+  if (!u.available() || u.newest() == installed) return false;
+  if (keys.waiting()) {             // pressed during the check: do that first, and check again once it's quiet
+    wait = 0;
     return false;
   }
+  wait = AUTO_RETRY_MS;
   panel.clean();
   installUpdate(theme, info, u);
   panel.clean();

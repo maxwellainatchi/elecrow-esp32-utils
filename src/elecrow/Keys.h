@@ -14,6 +14,7 @@ class Keys {
   Key  next();                        // takes the oldest press, or returns KEY_NONE
   Key  peek();                        // the same without taking it
   void drop() { tail = head; }        // forgets the presses so far
+  uint32_t idleMs();                  // how long ago the last press was, or the start if there was none
 
  private:
   struct Button {

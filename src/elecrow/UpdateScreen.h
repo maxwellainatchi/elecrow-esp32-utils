@@ -33,6 +33,7 @@ void updateFirmware(const Theme &theme, const UpdateInfo &info);
 // joined Wi-Fi, and goes back to the previous one if that hasn't happened 10 minutes after starting. Without this
 // call, every update is undone at the next restart. (Or call FirmwareUpdate::confirm() yourself.)
 //
-// If there's a server, it also looks for a newer build every 12 hours and installs it without asking. A version
-// that was undone isn't installed again by itself. Returns true if it has used the screen, and left it clean.
+// If there's a server, it also looks for a newer build every 5 minutes and installs it without asking, but not
+// within a minute of a button press. A version that was undone isn't installed again by itself. Returns true if
+// it has used the screen, and left it clean.
 bool updateLoop(const Theme &theme, const UpdateInfo &info);
