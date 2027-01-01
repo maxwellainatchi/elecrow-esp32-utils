@@ -47,7 +47,7 @@ Sent files cross the home network unencrypted, and a build contains whatever is 
 
 ### From a server
 
-With a server address, a product name and a public key in `UpdateInfo`, the board also checks for a newer version every 12 hours and installs it without asking. "Update firmware" does the same at once.
+With a server address, a product name and a public key in `UpdateInfo`, the board also checks for a newer version every 5 minutes and installs it without asking, once nobody has pressed a button for a minute. If a download or install fails, it tries again after an hour. "Update firmware" does the same at once.
 
 - The board installs only a build that is signed with the matching private key, is for that product and is newer than its own. It doesn't trust the server or the connection.
 - Compile with `-DFIRMWARE_VERSION=<unix time>` and pass that as `version`. A build without a version never updates by itself.

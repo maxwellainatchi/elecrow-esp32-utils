@@ -47,6 +47,12 @@ void IRAM_ATTR Keys::onEdge(void *button) {
   k.head = next;
 }
 
+uint32_t Keys::idleMs() {
+  uint32_t idle = millis();
+  for (uint8_t i = 0; i < count; i++) idle = min(idle, (uint32_t)(millis() - buttons[i].pressedAt));
+  return idle;
+}
+
 Key Keys::peek() { return waiting() ? queue[tail] : KEY_NONE; }
 
 Key Keys::next() {
