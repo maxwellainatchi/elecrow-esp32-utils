@@ -7,7 +7,7 @@
 
 enum MenuNext : uint8_t {
   MENU_STAY,          // back to the menu, with every row's value updated
-  MENU_CLOSE,         // the row used the whole screen itself, and has left it clean
+  MENU_CLOSE,         // the row used the whole screen itself, so draw the normal screen next
 };
 
 class Menu {
@@ -24,7 +24,7 @@ class Menu {
   void addNetworkInfo();      // a page with the network, signal and addresses
 
   // Shows the menu until it's closed or nobody has used it for 2 minutes. Everything else in the sketch waits.
-  // Leaves the panel clean, so draw the normal screen next.
+  // The menu stays on the panel until you show() the normal screen, so do that next.
   void open();
 
  private:

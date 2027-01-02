@@ -28,8 +28,8 @@ struct UpdateInfo {
 // The board also stays on the home network, where a computer can send a build (extras/send_update.sh) with the
 // address and code on the screen.
 //
-// Takes over until a build is installed, which restarts the board, or it's closed, or 10 minutes pass. Leaves the
-// panel clean, so draw the normal screen next.
+// Takes over until a build is installed, which restarts the board, or it's closed, or 10 minutes pass. Its
+// screen stays on the panel until you show() the normal one, so do that next.
 void updateFirmware(const Theme &theme, const UpdateInfo &info);
 
 // Call this all the time from loop(), after the first screen has been drawn. It keeps a new build once the board has
@@ -38,5 +38,5 @@ void updateFirmware(const Theme &theme, const UpdateInfo &info);
 //
 // If there's a server, it also looks for a newer build every 5 minutes and installs it without asking, but not
 // within a minute of a button press. A version that was undone isn't installed again by itself. Returns true if
-// it has used the screen, and left it clean.
+// it has used the screen: show() the normal one again.
 bool updateLoop(const Theme &theme, const UpdateInfo &info);

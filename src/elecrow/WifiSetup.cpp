@@ -212,7 +212,6 @@ bool wifiSetup(const Theme &theme, const String &name, const SetupField *extra) 
   server.begin();
 
   s.scanning = startWifiScan();
-  panel.clean();
   drawSetup(theme, s);
   keys.drop();
   s.lastUse = millis();
@@ -268,6 +267,5 @@ bool wifiSetup(const Theme &theme, const String &name, const SetupField *extra) 
     WiFi.disconnect();
     net.connectLater();             // back to the previous network
   }
-  panel.clean();
   return s.state == SETUP_JOINED;
 }
