@@ -70,7 +70,6 @@ void Menu::open() {
       lastUse = millis();
       if (k == KEY_EXIT) {
         Serial.println("[menu] closed");
-        panel.clean();
         return;
       }
       if (inPage) {
@@ -100,7 +99,6 @@ void Menu::open() {
     delay(20);
   }
   Serial.println("[menu] timed out");
-  panel.clean();
 }
 
 void Menu::addNetworkInfo() {
