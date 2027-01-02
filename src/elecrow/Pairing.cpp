@@ -17,6 +17,15 @@ void drawQrCode(const String &text) {
   esp_qrcode_generate(&cfg, text.c_str());
 }
 
+String wifiQrText(const String &name, const String &password) {
+  String escaped;
+  for (char c : name) {
+    if (strchr("\\;,:\"", c)) escaped += '\\';   // these need a backslash
+    escaped += c;
+  }
+  return "WIFI:T:WPA;S:" + escaped + ";P:" + password + ";;";
+}
+
 String randomCode() {
   const char set[] = "abcdefghjkmnpqrstuvwxyz";   // no digits, or letters that look alike on the panel
   String s;

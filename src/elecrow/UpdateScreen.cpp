@@ -27,8 +27,14 @@ static String versionText(const UpdateInfo &info, uint32_t version) {
 
 // ---- sending a file ----
 
-// address: "" while the board isn't on a network.
-static void drawUpdate(const Theme &theme, const UpdateInfo &info, const FirmwareUpdate &u, const String &address) {
+struct FileScreen {
+  String homeAddress;             // on the home network, "" while the board isn't on one
+  String ownAddress;              // on the board's own network
+  bool   phoneJoined = false;     // a phone is on the board's own network
+  bool operator!=(const FileScreen &o) const { return homeAddress != o.homeAddress || phoneJoined != o.phoneJoined; }
+};
+
+static void drawUpdate(const Theme &theme, const UpdateInfo &info, const FirmwareUpdate &u, const FileScreen &s) {
   panel.clear();
   if (u.state() != FirmwareUpdate::WAITING) {
     bool receiving = u.state() == FirmwareUpdate::RECEIVING;
@@ -40,49 +46,78 @@ static void drawUpdate(const Theme &theme, const UpdateInfo &info, const Firmwar
   }
 
   const int x = QR_RIGHT, w = SCREEN_W - x - 16;
+  drawQrCode(s.phoneJoined ? "http://" + s.ownAddress + "/#" + u.code() : wifiQrText(info.name, u.code()));
   drawText(theme.title, x, 48, "UPDATE FIRMWARE", theme.titleTrack);
-  if (address.length()) {
-    drawQrCode("http://" + address + "/#" + u.code());
-    drawText(theme.body, x, 90, "Address: " + address);
-    drawText(theme.body, x, 124, "Code: " + u.code());
-  } else {
-    drawText(theme.body, x, 90, "Not connected to Wi-Fi.");
-    drawText(theme.body, x, 124, "Updates need a connection.");
-  }
-  hline(x, SCREEN_W - 24, 146);
-  String note = info.hint;
+  drawText(theme.body, x, 90, s.phoneJoined ? "2. Scan this to choose the file." : "1. Scan this with your phone to join.");
+  String note = s.phoneJoined ? "No page? Tell your phone to stay connected." : "Stay connected if it says no internet.";
   if (u.error().length()) note = u.error();
-  else if (FirmwareUpdate::rolledBack()) note = "The last update didn't work, so it was undone.";
-  drawText(theme.small, x, 176, fitText(theme.small, note, w));
-  drawText(theme.small, x, 200, fitText(theme.small, "This version: " + versionText(info, info.version), w));
+  else if (!s.phoneJoined && FirmwareUpdate::rolledBack()) note = "The last update was undone. It didn't work.";
+  drawText(theme.body, x, 124, fitText(theme.body, note, w));
+  hline(x, SCREEN_W - 24, 146);
+  drawText(theme.small, x, 176, fitText(theme.small, s.phoneJoined ? "Or open " + s.ownAddress + " and type " + u.code()
+                                                                   : "Password: " + u.code() + ", network: " + info.name, w));
+  drawText(theme.small, x, 200, fitText(theme.small, s.homeAddress.length() ? "Computer: " + s.homeAddress + ", code: " + u.code()
+                                                                            : String("Not connected to your Wi-Fi."), w));
+  drawText(theme.small, x, 224, fitText(theme.small, "This version: " + versionText(info, info.version), w));
   drawText(theme.small, x, 248, "Press the dial or EXIT to cancel.");
   panel.show();
 }
 
+// Opens the board's own network next to the home one. It has no sign-in page that opens by itself, as Wi-Fi setup
+// has: phones show that in a limited browser, which can't be relied on to pick a file.
+static String openOwnNetwork(const String &name, const String &password) {
+  WiFi.setAutoReconnect(false);     // retries would keep pulling the radio off the phone's channel
+  WiFi.mode(WIFI_AP_STA);
+  if (!net.connected()) WiFi.disconnect();
+  // The two networks need different address ranges. Some routers use 192.168.4.x, the board's default, themselves.
+  if (WiFi.localIP().toString().startsWith("192.168.")) {
+    IPAddress own(172, 29, 4, 1);
+    WiFi.softAPConfig(own, own, IPAddress(255, 255, 255, 0));
+  }
+  if (!WiFi.softAP(name.c_str(), password.c_str())) Serial.println("[update] couldn't open the network");
+  return WiFi.softAPIP().toString();
+}
+
+static void closeOwnNetwork() {
+  WiFi.softAPdisconnect(true);
+  WiFi.setAutoReconnect(true);
+  if (!net.connected()) net.connectLater();
+}
+
 static void updateFromFile(const Theme &theme, const UpdateInfo &info) {
   FirmwareUpdate u(info.mark, info.name.c_str());
-  auto addressNow = []() { return net.connected() ? WiFi.localIP().toString() : String(""); };
-  String address = addressNow(), errorShown;
+  const String code = randomCode();       // also the password of the board's own network
+  FileScreen shown;
+  shown.ownAddress = openOwnNetwork(info.name, code);
+  auto now = [&]() {
+    FileScreen s = shown;
+    s.homeAddress = net.connected() ? WiFi.localIP().toString() : String("");
+    s.phoneJoined = WiFi.softAPgetStationNum() > 0;
+    return s;
+  };
+  shown = now();
+  String errorShown;
   bool drewReceiving = false;
-  u.onReceiving = [&]() { drewReceiving = true; drawUpdate(theme, info, u, address); };
-  u.begin(randomCode());
+  u.onReceiving = [&]() { drewReceiving = true; drawUpdate(theme, info, u, shown); };
+  u.begin(code);
   Serial.println("[update] waiting");
-  drawUpdate(theme, info, u, address);
+  drawUpdate(theme, info, u, shown);
 
   const char *result = nullptr;
   while (!result) {
     u.handle();
     if (u.state() == FirmwareUpdate::INSTALLED) {
-      drawUpdate(theme, info, u, address);    // also gives the sender time to get the answer
+      drawUpdate(theme, info, u, shown);      // also gives the sender time to get the answer
       u.stop();
       delay(500);
       ESP.restart();
     }
-    if (drewReceiving || u.error() != errorShown || addressNow() != address) {
+    FileScreen s = now();
+    if (drewReceiving || u.error() != errorShown || s != shown) {
       errorShown = u.error();
-      address = addressNow();
+      shown = s;
       drewReceiving = false;
-      drawUpdate(theme, info, u, address);
+      drawUpdate(theme, info, u, shown);
     }
     Key k = keys.next();            // turning the dial does nothing here
     if (k == KEY_MENU || k == KEY_EXIT || k == KEY_OK) result = "cancelled";
@@ -91,6 +126,7 @@ static void updateFromFile(const Theme &theme, const UpdateInfo &info) {
   }
   Serial.printf("[update] %s\n", result);
   u.stop();
+  closeOwnNetwork();
   keys.drop();
 }
 

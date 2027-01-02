@@ -30,7 +30,6 @@ void setup() {
   updates.name = PROJECT;
   updates.mark = "#starter-firmware";       // change it with the name: builds of other projects are refused
   updates.built = __DATE__ ", " __TIME__;
-  updates.hint = "Run send_update.sh, or scan to send a file.";
 
   menu.add("Choose Wi-Fi network", [] { wifiSetup(theme, PROJECT); return MENU_CLOSE; }, [] { return net.ssid(); });
   menu.addNetworkInfo();
