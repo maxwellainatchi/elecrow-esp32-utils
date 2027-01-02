@@ -67,7 +67,6 @@ static void updateFromFile(const Theme &theme, const UpdateInfo &info) {
   u.onReceiving = [&]() { drewReceiving = true; drawUpdate(theme, info, u, address); };
   u.begin(randomCode());
   Serial.println("[update] waiting");
-  panel.clean();
   drawUpdate(theme, info, u, address);
 
   const char *result = nullptr;
@@ -93,7 +92,6 @@ static void updateFromFile(const Theme &theme, const UpdateInfo &info) {
   Serial.printf("[update] %s\n", result);
   u.stop();
   keys.drop();
-  panel.clean();
 }
 
 // ---- updates from a server ----
@@ -131,7 +129,6 @@ static void installUpdate(const Theme &theme, const UpdateInfo &info, ServerUpda
 void updateFirmware(const Theme &theme, const UpdateInfo &info) {
   if (!hasServer(info) || !net.connected()) return updateFromFile(theme, info);
   ServerUpdate u(info.product, info.key, info.version);
-  panel.clean();
   for (bool install = false;;) {
     if (install) {
       installUpdate(theme, info, u);
@@ -157,7 +154,6 @@ void updateFirmware(const Theme &theme, const UpdateInfo &info) {
     install = u.error().length() == 0 && u.available();
   }
   Serial.println("[update] closed");
-  panel.clean();
 }
 
 // Checks the server from time to time and installs a newer build without asking. Leaves alone a build without a
@@ -182,9 +178,7 @@ static bool autoUpdate(const Theme &theme, const UpdateInfo &info) {
     return false;
   }
   wait = AUTO_RETRY_MS;
-  panel.clean();
   installUpdate(theme, info, u);
-  panel.clean();
   return true;
 }
 
