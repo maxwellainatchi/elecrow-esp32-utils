@@ -45,16 +45,6 @@ static String htmlEscape(const String &s) {
   return o;
 }
 
-// The text of a Wi-Fi QR code, in which these characters need a backslash.
-static String qrText(const WifiSetup &s) {
-  String name;
-  for (char c : s.name) {
-    if (strchr("\\;,:\"", c)) name += '\\';
-    name += c;
-  }
-  return "WIFI:T:WPA;S:" + name + ";P:" + s.apPass + ";;";
-}
-
 static void drawSetup(const Theme &theme, const WifiSetup &s) {
   panel.clear();
   if (s.state == SETUP_JOINING) {
@@ -64,7 +54,7 @@ static void drawSetup(const Theme &theme, const WifiSetup &s) {
     return;
   }
 
-  drawQrCode(qrText(s));
+  drawQrCode(wifiQrText(s.name, s.apPass));
   const int x = QR_RIGHT, w = SCREEN_W - x - 16;
   drawText(theme.title, x, 48, "WI-FI SETUP", theme.titleTrack);
   if (s.error.length()) {

@@ -39,7 +39,7 @@ It needs ESP32 board support 2.0.17, which ELECROW's display code is written for
 1. Compile with `PartitionScheme=min_spiffs`, which has two slots of 1.9 MB. A board that had another scheme needs one USB flash to change it.
 2. Fill in an `UpdateInfo`, with a mark that only this project's builds contain, and add a menu row that calls `updateFirmware()`.
 3. Call `updateLoop()` from `loop()`. It keeps a new build once the board has joined Wi-Fi. **Without it, every update is undone at the next restart.**
-4. Open the update screen and run `bash extras/send_update.sh path/to/project.ino.bin` on a computer on the same network. A phone can send the file too, through the QR code.
+4. Open the update screen and run `bash extras/send_update.sh path/to/project.ino.bin` on a computer on the same network. A phone can send the file too, on any network: the board opens its own, and the screen shows a QR code to join it and then one for the page.
 
 A new build goes into the spare slot, so a lost connection, a damaged file or another project's file leaves the current one in place. If a new build crashes or can't join Wi-Fi within 10 minutes, the board goes back to the old one.
 
